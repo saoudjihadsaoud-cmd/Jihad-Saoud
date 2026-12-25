@@ -1,0 +1,847 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net — default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedDirector() {
+      return isSignedIn() && request.auth.token.email in ['jihadediting@gmail.com', 'saoudjihadsaoud@gmail.com'];
+    }
+
+    function userDocPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function hasActiveProfile() {
+      return isSignedIn() && exists(userDocPath()) && get(userDocPath()).data.active == true;
+    }
+
+    function currentRole() {
+      return get(userDocPath()).data.role;
+    }
+
+    function isDirector() {
+      return isBootstrappedDirector() || (hasActiveProfile() && currentRole() == 'directeur');
+    }
+
+    function isActiveStaff() {
+      return isDirector() || (hasActiveProfile() && currentRole() in ['commercial', 'comptable', 'caisse', 'achats', 'stock', 'rh', 'secretariat']);
+    }
+
+    function isCommercialOrDirector() {
+      return isDirector() || (hasActiveProfile() && currentRole() == 'commercial');
+    }
+
+    function isComptableOrDirector() {
+      return isDirector() || (hasActiveProfile() && currentRole() == 'comptable');
+    }
+
+    function isCaisseOrDirector() {
+      return isDirector() || (hasActiveProfile() && currentRole() == 'caisse');
+    }
+
+    function isAchatsOrDirector() {
+      return isDirector() || (hasActiveProfile() && currentRole() == 'achats');
+    }
+
+    function isStockOrDirector() {
+      return isDirector() || (hasActiveProfile() && currentRole() == 'stock');
+    }
+
+    function isRHOrDirector() {
+      return isDirector() || (hasActiveProfile() && currentRole() == 'rh');
+    }
+
+    function isSecretariatOrDirector() {
+      return isDirector() || (hasActiveProfile() && currentRole() == 'secretariat');
+    }
+
+    // --- Validation Blueprints ---
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'active', 'posteDefaut', 'telephone', 'pinCode', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isValidString(data.email, 3, 120)
+        && isValidString(data.displayName, 1, 120)
+        && data.role in ['directeur', 'commercial', 'comptable', 'caisse', 'achats', 'stock', 'rh', 'secretariat', 'en_attente']
+        && data.active is bool
+        && (!( 'posteDefaut' in data ) || data.posteDefaut in ['caisse', 'commercial', 'achats', 'stock', 'comptabilite', 'rh', 'secretariat', 'administration'])
+        && isOptionalString(data, 'telephone', 40)
+        && isOptionalString(data, 'pinCode', 8)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCompanySettings(data) {
+      return data.keys().hasAll(['companyName', 'defaultTva', 'caissePinEnabled', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly([
+          'companyName', 'tagline', 'address', 'city', 'phone', 'email', 'website',
+          'ice', 'ifNumber', 'rc', 'tp', 'cnss', 'rib', 'defaultTva', 'invoiceFooter',
+          'caissePinEnabled', 'caissePinCode', 'updatedAt', 'updatedBy'
+        ])
+        && isValidString(data.companyName, 1, 120)
+        && isOptionalString(data, 'tagline', 160)
+        && isOptionalString(data, 'address', 240)
+        && isOptionalString(data, 'city', 80)
+        && isOptionalString(data, 'phone', 40)
+        && isOptionalString(data, 'email', 120)
+        && isOptionalString(data, 'website', 120)
+        && isOptionalString(data, 'ice', 40)
+        && isOptionalString(data, 'ifNumber', 40)
+        && isOptionalString(data, 'rc', 40)
+        && isOptionalString(data, 'tp', 40)
+        && isOptionalString(data, 'cnss', 40)
+        && isOptionalString(data, 'rib', 60)
+        && data.defaultTva is number && data.defaultTva >= 0 && data.defaultTva <= 30
+        && isOptionalString(data, 'invoiceFooter', 400)
+        && data.caissePinEnabled is bool
+        && isOptionalString(data, 'caissePinCode', 12)
+        && data.updatedAt is timestamp
+        && isValidId(data.updatedBy);
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll(['sku', 'name', 'category', 'purchasePriceHT', 'salePriceHT', 'tvaRate', 'stock', 'minStock', 'active', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'sku', 'name', 'category', 'dimensions', 'material', 'color',
+          'purchasePriceHT', 'salePriceHT', 'tvaRate', 'stock', 'minStock',
+          'supplier', 'active', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidString(data.sku, 1, 40)
+        && isValidString(data.name, 1, 140)
+        && isValidString(data.category, 1, 60)
+        && isOptionalString(data, 'dimensions', 80)
+        && isOptionalString(data, 'material', 80)
+        && isOptionalString(data, 'color', 60)
+        && data.purchasePriceHT is number && data.purchasePriceHT >= 0
+        && data.salePriceHT is number && data.salePriceHT >= 0
+        && data.tvaRate is number && data.tvaRate >= 0 && data.tvaRate <= 30
+        && data.stock is number && data.stock >= 0
+        && data.minStock is number && data.minStock >= 0
+        && isOptionalString(data, 'supplier', 100)
+        && data.active is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClient(data) {
+      return data.keys().hasAll(['type', 'name', 'phone', 'city', 'creditLimit', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'type', 'name', 'company', 'ice', 'phone', 'email', 'city',
+          'address', 'creditLimit', 'notes', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.type in ['particulier', 'societe']
+        && isValidString(data.name, 1, 120)
+        && isOptionalString(data, 'company', 120)
+        && isOptionalString(data, 'ice', 40)
+        && isValidString(data.phone, 0, 40)
+        && isOptionalString(data, 'email', 120)
+        && isValidString(data.city, 0, 80)
+        && isOptionalString(data, 'address', 240)
+        && data.creditLimit is number && data.creditLimit >= 0
+        && isOptionalString(data, 'notes', 400)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCommercialDoc(data) {
+      return data.keys().hasAll([
+          'docType', 'number', 'status', 'clientId', 'clientName', 'date',
+          'items', 'totalHT', 'totalTVA', 'totalTTC', 'paidAmount',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'docType', 'number', 'status', 'clientId', 'clientName', 'clientIce',
+          'clientPhone', 'clientAddress', 'date', 'dueDate', 'items',
+          'totalHT', 'totalTVA', 'totalTTC', 'paidAmount', 'paymentMethod',
+          'notes', 'linkedDocId', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.docType in ['devis', 'bc', 'bl', 'facture', 'avoir']
+        && isValidString(data.number, 1, 40)
+        && data.status in ['brouillon', 'envoye', 'accepte', 'livre', 'payee', 'partielle', 'impayee', 'annule']
+        && isValidId(data.clientId)
+        && isValidString(data.clientName, 1, 120)
+        && isOptionalString(data, 'clientIce', 40)
+        && isOptionalString(data, 'clientPhone', 40)
+        && isOptionalString(data, 'clientAddress', 240)
+        && isValidString(data.date, 4, 20)
+        && isOptionalString(data, 'dueDate', 20)
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 50
+        && data.totalHT is number
+        && data.totalTVA is number
+        && data.totalTTC is number
+        && data.paidAmount is number && data.paidAmount >= 0
+        && isOptionalString(data, 'paymentMethod', 40)
+        && isOptionalString(data, 'notes', 500)
+        && isOptionalString(data, 'linkedDocId', 128)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPosSale(data) {
+      return data.keys().hasAll([
+          'receiptNumber', 'date', 'clientName', 'items', 'subtotalHT',
+          'discountAmount', 'tvaAmount', 'totalTTC', 'paymentMethod',
+          'amountReceived', 'changeDue', 'status', 'cashierUid', 'cashierName', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'receiptNumber', 'sessionId', 'date', 'clientId', 'clientName', 'items',
+          'subtotalHT', 'discountAmount', 'tvaAmount', 'totalTTC', 'paymentMethod',
+          'amountReceived', 'changeDue', 'status', 'cashierUid', 'cashierName', 'createdAt'
+        ])
+        && isValidString(data.receiptNumber, 1, 40)
+        && isOptionalString(data, 'sessionId', 128)
+        && isValidString(data.date, 4, 30)
+        && isOptionalString(data, 'clientId', 128)
+        && isValidString(data.clientName, 1, 120)
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 50
+        && data.subtotalHT is number && data.subtotalHT >= 0
+        && data.discountAmount is number && data.discountAmount >= 0
+        && data.tvaAmount is number && data.tvaAmount >= 0
+        && data.totalTTC is number && data.totalTTC >= 0
+        && data.paymentMethod in ['especes', 'carte', 'cheque', 'virement']
+        && data.amountReceived is number && data.amountReceived >= 0
+        && data.changeDue is number && data.changeDue >= 0
+        && data.status in ['validee', 'annulee']
+        && isValidId(data.cashierUid)
+        && isValidString(data.cashierName, 1, 120)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPosSession(data) {
+      return data.keys().hasAll(['openedBy', 'openedByName', 'openedAt', 'openingFloat', 'expectedCash', 'totalSales', 'salesCount', 'status'])
+        && data.keys().hasOnly([
+          'openedBy', 'openedByName', 'openedAt', 'closedAt', 'openingFloat',
+          'expectedCash', 'countedCash', 'difference', 'totalSales', 'salesCount',
+          'status', 'notes'
+        ])
+        && isValidId(data.openedBy)
+        && isValidString(data.openedByName, 1, 120)
+        && data.openedAt is timestamp
+        && (!( 'closedAt' in data ) || data.closedAt is timestamp)
+        && data.openingFloat is number && data.openingFloat >= 0
+        && data.expectedCash is number && data.expectedCash >= 0
+        && (!( 'countedCash' in data ) || (data.countedCash is number && data.countedCash >= 0))
+        && (!( 'difference' in data ) || data.difference is number)
+        && data.totalSales is number && data.totalSales >= 0
+        && data.salesCount is number && data.salesCount >= 0
+        && data.status in ['ouverte', 'cloturee']
+        && isOptionalString(data, 'notes', 300);
+    }
+
+    function isValidAccountingEntry(data) {
+      return data.keys().hasAll(['journal', 'pieceNumber', 'date', 'accountCode', 'accountLabel', 'label', 'debit', 'credit', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'journal', 'pieceNumber', 'date', 'accountCode', 'accountLabel', 'label',
+          'debit', 'credit', 'reference', 'tvaAmount', 'status', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.journal in ['VE', 'AC', 'BQ', 'CA', 'OD']
+        && isValidString(data.pieceNumber, 1, 40)
+        && isValidString(data.date, 4, 20)
+        && isValidString(data.accountCode, 1, 20)
+        && isValidString(data.accountLabel, 1, 120)
+        && isValidString(data.label, 1, 200)
+        && data.debit is number && data.debit >= 0
+        && data.credit is number && data.credit >= 0
+        && isOptionalString(data, 'reference', 60)
+        && (!( 'tvaAmount' in data ) || (data.tvaAmount is number && data.tvaAmount >= 0))
+        && data.status in ['brouillon', 'valide']
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBankAccount(data) {
+      return data.keys().hasAll(['name', 'bankName', 'accountType', 'balance', 'currency', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'bankName', 'rib', 'accountType', 'balance', 'currency', 'active', 'createdAt', 'updatedAt'])
+        && isValidString(data.name, 1, 100)
+        && isValidString(data.bankName, 1, 100)
+        && isOptionalString(data, 'rib', 60)
+        && data.accountType in ['banque', 'caisse']
+        && data.balance is number
+        && isValidString(data.currency, 1, 10)
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBankTransaction(data) {
+      return data.keys().hasAll(['accountId', 'date', 'label', 'type', 'amount', 'method', 'reconciled', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['accountId', 'date', 'label', 'type', 'amount', 'method', 'reference', 'reconciled', 'createdBy', 'createdAt'])
+        && isValidId(data.accountId)
+        && isValidString(data.date, 4, 20)
+        && isValidString(data.label, 1, 180)
+        && data.type in ['entree', 'sortie']
+        && data.amount is number && data.amount > 0
+        && data.method in ['virement', 'cheque', 'especes', 'carte', 'prelevement']
+        && isOptionalString(data, 'reference', 60)
+        && data.reconciled is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPayrollEmployee(data) {
+      return data.keys().hasAll([
+          'fullName', 'jobTitle', 'baseSalary', 'bonuses', 'cnssDeduction',
+          'amoDeduction', 'igrDeduction', 'netSalary', 'paymentStatus',
+          'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'fullName', 'cin', 'cnssNumber', 'jobTitle', 'department', 'hireDate',
+          'baseSalary', 'bonuses', 'cnssDeduction', 'amoDeduction', 'igrDeduction',
+          'netSalary', 'paymentStatus', 'lastPaidMonth', 'phone', 'active',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidString(data.fullName, 1, 120)
+        && isOptionalString(data, 'cin', 30)
+        && isOptionalString(data, 'cnssNumber', 30)
+        && isValidString(data.jobTitle, 1, 100)
+        && isOptionalString(data, 'department', 80)
+        && isOptionalString(data, 'hireDate', 20)
+        && data.baseSalary is number && data.baseSalary >= 0
+        && data.bonuses is number && data.bonuses >= 0
+        && data.cnssDeduction is number && data.cnssDeduction >= 0
+        && data.amoDeduction is number && data.amoDeduction >= 0
+        && data.igrDeduction is number && data.igrDeduction >= 0
+        && data.netSalary is number && data.netSalary >= 0
+        && data.paymentStatus in ['payee', 'en_attente']
+        && isOptionalString(data, 'lastPaidMonth', 20)
+        && isOptionalString(data, 'phone', 40)
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorUid', 'actorName', 'actorEmail', 'action', 'module', 'details', 'createdAt'])
+        && data.keys().hasOnly(['actorUid', 'actorName', 'actorEmail', 'action', 'module', 'details', 'createdAt'])
+        && isValidId(data.actorUid)
+        && isValidString(data.actorName, 1, 120)
+        && isValidString(data.actorEmail, 3, 120)
+        && isValidString(data.action, 1, 120)
+        && isValidString(data.module, 1, 60)
+        && isValidString(data.details, 1, 400)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSeedStatus(data) {
+      return data.keys().hasAll(['seeded', 'seededBy', 'seededAt'])
+        && data.keys().hasOnly(['seeded', 'seededBy', 'seededAt'])
+        && data.seeded is bool
+        && isValidId(data.seededBy)
+        && data.seededAt is timestamp;
+    }
+
+    function isValidCheque(data) {
+      return data.keys().hasAll([
+          'direction', 'chequeNumber', 'bankName', 'partyName',
+          'issueDate', 'dueDate', 'amount', 'status',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'direction', 'chequeNumber', 'bankName', 'partyName',
+          'issueDate', 'dueDate', 'amount', 'status',
+          'reference', 'notes', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.direction in ['recu', 'emis']
+        && isValidString(data.chequeNumber, 1, 40)
+        && isValidString(data.bankName, 1, 100)
+        && isValidString(data.partyName, 1, 140)
+        && isValidString(data.issueDate, 4, 20)
+        && isValidString(data.dueDate, 4, 20)
+        && data.amount is number && data.amount > 0
+        && data.status in ['en_portefeuille', 'remis', 'encaisse', 'impaye', 'annule']
+        && isOptionalString(data, 'reference', 60)
+        && isOptionalString(data, 'notes', 300)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupplier(data) {
+      return data.keys().hasAll([
+          'name', 'category', 'phone', 'city', 'balanceDue', 'active',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'contactName', 'category', 'ice', 'rc', 'ifNumber',
+          'phone', 'email', 'city', 'address', 'paymentTerms',
+          'balanceDue', 'notes', 'active', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidString(data.name, 1, 140)
+        && isOptionalString(data, 'contactName', 120)
+        && isValidString(data.category, 1, 80)
+        && isOptionalString(data, 'ice', 40)
+        && isOptionalString(data, 'rc', 40)
+        && isOptionalString(data, 'ifNumber', 40)
+        && isValidString(data.phone, 0, 40)
+        && isOptionalString(data, 'email', 120)
+        && isValidString(data.city, 0, 80)
+        && isOptionalString(data, 'address', 240)
+        && isOptionalString(data, 'paymentTerms', 80)
+        && data.balanceDue is number && data.balanceDue >= 0
+        && isOptionalString(data, 'notes', 400)
+        && data.active is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHRLeave(data) {
+      return data.keys().hasAll([
+          'employeeId', 'employeeName', 'type', 'startDate', 'endDate', 'days', 'status',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'employeeId', 'employeeName', 'type', 'startDate', 'endDate', 'days', 'status',
+          'reason', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.employeeId)
+        && isValidString(data.employeeName, 1, 120)
+        && data.type in ['conge', 'maladie', 'absence', 'autorisation']
+        && isValidString(data.startDate, 4, 20)
+        && isValidString(data.endDate, 4, 20)
+        && data.days is number && data.days >= 0 && data.days <= 365
+        && data.status in ['en_attente', 'approuve', 'refuse']
+        && isOptionalString(data, 'reason', 300)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOfficeTask(data) {
+      return data.keys().hasAll([
+          'kind', 'title', 'dueDate', 'priority', 'status',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'kind', 'title', 'contactName', 'dueDate', 'priority', 'status',
+          'notes', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.kind in ['tache', 'rdv', 'courrier']
+        && isValidString(data.title, 1, 160)
+        && isOptionalString(data, 'contactName', 120)
+        && isValidString(data.dueDate, 4, 20)
+        && data.priority in ['basse', 'normale', 'haute']
+        && data.status in ['a_faire', 'en_cours', 'termine']
+        && isOptionalString(data, 'notes', 400)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRawMaterial(data) {
+      return data.keys().hasAll([
+          'name', 'category', 'unit', 'quantity', 'minStock', 'unitPriceHT', 'active',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'reference', 'category', 'unit', 'quantity', 'minStock', 'unitPriceHT',
+          'supplier', 'notes', 'active', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidString(data.name, 1, 140)
+        && isOptionalString(data, 'reference', 40)
+        && isValidString(data.category, 1, 80)
+        && isValidString(data.unit, 1, 30)
+        && data.quantity is number && data.quantity >= 0
+        && data.minStock is number && data.minStock >= 0
+        && data.unitPriceHT is number && data.unitPriceHT >= 0
+        && isOptionalString(data, 'supplier', 120)
+        && isOptionalString(data, 'notes', 400)
+        && data.active is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRawMaterialMovement(data) {
+      return data.keys().hasAll([
+          'materialId', 'materialName', 'unit', 'type', 'quantity',
+          'beforeQty', 'afterQty', 'actorUid', 'actorName', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'materialId', 'materialName', 'unit', 'type', 'quantity',
+          'beforeQty', 'afterQty', 'reason', 'actorUid', 'actorName', 'createdAt'
+        ])
+        && isValidId(data.materialId)
+        && isValidString(data.materialName, 1, 140)
+        && isValidString(data.unit, 1, 30)
+        && data.type in ['entree', 'sortie']
+        && data.quantity is number && data.quantity > 0
+        && data.beforeQty is number && data.beforeQty >= 0
+        && data.afterQty is number && data.afterQty >= 0
+        && isOptionalString(data, 'reason', 240)
+        && isValidId(data.actorUid)
+        && isValidString(data.actorName, 1, 120)
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /company_settings/{settingId} {
+      allow get: if isValidId(settingId) && isActiveStaff();
+      allow list: if isDirector();
+      allow create: if isValidId(settingId)
+        && isValidCompanySettings(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && isDirector();
+      allow update: if isValidId(settingId)
+        && isValidCompanySettings(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && isDirector();
+      allow delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isDirector());
+      allow list: if isDirector();
+      allow create: if isValidId(userId)
+        && isSignedIn()
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isBootstrappedDirector() && request.auth.uid == userId && incoming().role == 'directeur' && incoming().active == true)
+          || (request.auth.uid == userId && incoming().email.lower() == request.auth.token.email.lower() && incoming().role == 'en_attente' && incoming().active == false)
+          || isDirector()
+        );
+      allow update: if isValidId(userId)
+        && isSignedIn()
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isDirector()
+          || (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'telephone', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isDirector() && userId != request.auth.uid;
+    }
+
+    match /products/{productId} {
+      allow get: if isValidId(productId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isCommercialOrDirector() || isStockOrDirector() || isAchatsOrDirector());
+      allow update: if isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isCommercialOrDirector()
+          || isStockOrDirector()
+          || isAchatsOrDirector()
+          || (isCaisseOrDirector() && incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'updatedAt']))
+        );
+      allow delete: if isValidId(productId) && isCommercialOrDirector();
+    }
+
+    match /clients/{clientId} {
+      allow get: if isValidId(clientId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(clientId)
+        && isValidClient(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isCommercialOrDirector() || isCaisseOrDirector() || isComptableOrDirector());
+      allow update: if isValidId(clientId)
+        && isValidClient(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isCommercialOrDirector() || isComptableOrDirector());
+      allow delete: if isValidId(clientId) && isDirector();
+    }
+
+    match /commercial_docs/{docId} {
+      allow get: if isValidId(docId) && (isCommercialOrDirector() || isComptableOrDirector() || isStockOrDirector());
+      allow list: if isCommercialOrDirector() || isComptableOrDirector() || isStockOrDirector();
+      allow create: if isValidId(docId)
+        && isValidCommercialDoc(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isCommercialOrDirector() || isComptableOrDirector());
+      allow update: if isValidId(docId)
+        && isValidCommercialDoc(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isDirector()
+          || (existing().status != 'annule' && (
+            isCommercialOrDirector()
+            || (isStockOrDirector() && existing().docType == 'bl' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+            || (isComptableOrDirector() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paidAmount', 'paymentMethod', 'updatedAt']))
+          ))
+        );
+      allow delete: if isValidId(docId) && isDirector();
+    }
+
+    match /pos_sales/{saleId} {
+      allow get: if isValidId(saleId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(saleId)
+        && isValidPosSale(incoming())
+        && incoming().cashierUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && (isCaisseOrDirector() || isCommercialOrDirector());
+      allow update: if isValidId(saleId)
+        && isValidPosSale(incoming())
+        && incoming().cashierUid == existing().cashierUid
+        && incoming().createdAt == existing().createdAt
+        && isDirector();
+      allow delete: if isValidId(saleId) && isDirector();
+    }
+
+    match /pos_sessions/{sessionId} {
+      allow get: if isValidId(sessionId) && (isCaisseOrDirector() || isComptableOrDirector());
+      allow list: if isCaisseOrDirector() || isComptableOrDirector();
+      allow create: if isValidId(sessionId)
+        && isValidPosSession(incoming())
+        && incoming().openedBy == request.auth.uid
+        && incoming().openedAt == request.time
+        && isCaisseOrDirector();
+      allow update: if isValidId(sessionId)
+        && isValidPosSession(incoming())
+        && incoming().openedBy == existing().openedBy
+        && incoming().openedAt == existing().openedAt
+        && (isDirector() || (existing().status == 'ouverte' && isCaisseOrDirector()));
+      allow delete: if isValidId(sessionId) && isDirector();
+    }
+
+    match /accounting_entries/{entryId} {
+      allow get: if isValidId(entryId) && isComptableOrDirector();
+      allow list: if isComptableOrDirector();
+      allow create: if isValidId(entryId)
+        && isValidAccountingEntry(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isComptableOrDirector();
+      allow update: if isValidId(entryId)
+        && isValidAccountingEntry(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isDirector() || (existing().status != 'valide' && isComptableOrDirector()));
+      allow delete: if isValidId(entryId) && isDirector();
+    }
+
+    match /bank_accounts/{accountId} {
+      allow get: if isValidId(accountId) && isComptableOrDirector();
+      allow list: if isComptableOrDirector();
+      allow create: if isValidId(accountId)
+        && isValidBankAccount(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isComptableOrDirector();
+      allow update: if isValidId(accountId)
+        && isValidBankAccount(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isComptableOrDirector();
+      allow delete: if isValidId(accountId) && isDirector();
+    }
+
+    match /bank_transactions/{txId} {
+      allow get: if isValidId(txId) && isComptableOrDirector();
+      allow list: if isComptableOrDirector();
+      allow create: if isValidId(txId)
+        && isValidBankTransaction(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && isComptableOrDirector()
+        && exists(/databases/$(database)/documents/bank_accounts/$(incoming().accountId));
+      allow update: if isValidId(txId)
+        && isValidBankTransaction(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && (
+          isDirector()
+          || (isComptableOrDirector() && incoming().diff(existing()).affectedKeys().hasOnly(['reconciled']))
+        );
+      allow delete: if isValidId(txId) && isDirector();
+    }
+
+    match /payroll_employees/{employeeId} {
+      allow get: if isValidId(employeeId) && (isComptableOrDirector() || isRHOrDirector());
+      allow list: if isComptableOrDirector() || isRHOrDirector();
+      allow create: if isValidId(employeeId)
+        && isValidPayrollEmployee(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isComptableOrDirector() || isRHOrDirector());
+      allow update: if isValidId(employeeId)
+        && isValidPayrollEmployee(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isComptableOrDirector() || isRHOrDirector());
+      allow delete: if isValidId(employeeId) && isDirector();
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(logId)
+        && isValidAuditLog(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && isActiveStaff();
+      allow update, delete: if false;
+    }
+
+    match /seed_status/{docId} {
+      allow get: if isValidId(docId) && isDirector();
+      allow list: if isDirector();
+      allow create, update: if isValidId(docId)
+        && isValidSeedStatus(incoming())
+        && incoming().seededBy == request.auth.uid
+        && incoming().seededAt == request.time
+        && isDirector();
+      allow delete: if false;
+    }
+
+    match /cheques/{chequeId} {
+      allow get: if isValidId(chequeId) && (isComptableOrDirector() || isAchatsOrDirector());
+      allow list: if isComptableOrDirector() || isAchatsOrDirector();
+      allow create: if isValidId(chequeId)
+        && isValidCheque(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isComptableOrDirector();
+      allow update: if isValidId(chequeId)
+        && isValidCheque(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isComptableOrDirector();
+      allow delete: if isValidId(chequeId) && isDirector();
+    }
+
+    match /suppliers/{supplierId} {
+      allow get: if isValidId(supplierId) && (isCommercialOrDirector() || isComptableOrDirector() || isAchatsOrDirector() || isStockOrDirector() || isSecretariatOrDirector());
+      allow list: if isCommercialOrDirector() || isComptableOrDirector() || isAchatsOrDirector() || isStockOrDirector() || isSecretariatOrDirector();
+      allow create: if isValidId(supplierId)
+        && isValidSupplier(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isCommercialOrDirector() || isComptableOrDirector() || isAchatsOrDirector());
+      allow update: if isValidId(supplierId)
+        && isValidSupplier(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isCommercialOrDirector() || isComptableOrDirector() || isAchatsOrDirector());
+      allow delete: if isValidId(supplierId) && isDirector();
+    }
+
+    match /hr_leaves/{leaveId} {
+      allow get: if isValidId(leaveId) && (isRHOrDirector() || isComptableOrDirector());
+      allow list: if isRHOrDirector() || isComptableOrDirector();
+      allow create: if isValidId(leaveId)
+        && isValidHRLeave(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isRHOrDirector();
+      allow update: if isValidId(leaveId)
+        && isValidHRLeave(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isRHOrDirector();
+      allow delete: if isValidId(leaveId) && isDirector();
+    }
+
+    match /office_tasks/{taskId} {
+      allow get: if isValidId(taskId) && (isSecretariatOrDirector() || isCommercialOrDirector());
+      allow list: if isSecretariatOrDirector() || isCommercialOrDirector();
+      allow create: if isValidId(taskId)
+        && isValidOfficeTask(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isSecretariatOrDirector() || isCommercialOrDirector());
+      allow update: if isValidId(taskId)
+        && isValidOfficeTask(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isSecretariatOrDirector() || isCommercialOrDirector());
+      allow delete: if isValidId(taskId) && (isDirector() || isSecretariatOrDirector());
+    }
+
+    match /raw_materials/{materialId} {
+      allow get: if isValidId(materialId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(materialId)
+        && isValidRawMaterial(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isStockOrDirector() || isAchatsOrDirector() || isCommercialOrDirector());
+      allow update: if isValidId(materialId)
+        && isValidRawMaterial(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isStockOrDirector() || isAchatsOrDirector() || isCommercialOrDirector());
+      allow delete: if isValidId(materialId) && isDirector();
+    }
+
+    match /raw_material_movements/{movementId} {
+      allow get: if isValidId(movementId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(movementId)
+        && isValidRawMaterialMovement(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && (isStockOrDirector() || isAchatsOrDirector() || isCommercialOrDirector());
+      allow update, delete: if false;
+    }
+  }
+}

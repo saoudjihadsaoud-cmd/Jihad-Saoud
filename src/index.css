@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-espresso-950: #1F120B;
+  --color-espresso-900: #2D1A11;
+  --color-espresso-800: #3D2518;
+  --color-walnut-700: #633A20;
+  --color-walnut-600: #78492A;
+  --color-walnut-500: #8D5A38;
+  --color-cognac-400: #A57655;
+  --color-champagne-300: #D8B296;
+  --color-champagne-200: #E8CEB8;
+  --color-ivory-100: #F2ECE5;
+  --color-ivory-50: #F8F5F1;
+  --color-ink-900: #24160F;
+  --color-ink-600: #5E4D42;
+  --color-ink-400: #8C7B70;
+  --color-hairline: #E5DBD1;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #F8F5F1;
+    color: #24160F;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  button, a, input, select, textarea {
+    outline-color: #78492A;
+  }
+}
+
+/* Subtle scrollbar for desktop ERP panels */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(120, 73, 42, 0.22);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(120, 73, 42, 0.38);
+}
+
+/* Print layout for Factures, Devis, BL, Tickets de caisse & Bulletins de paie */
+@media print {
+  @page {
+    margin: 12mm;
+    size: auto;
+  }
+  body {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .print-container {
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+}

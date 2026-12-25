@@ -1,0 +1,6 @@
+{
+  "name": "Solutions d'Ameublement ERP",
+  "description": "Logiciel de gestion intégré (Caisse POS, Commercial, Comptabilité, Administration) pour Solutions d'Ameublement, compatible Windows et mobile avec contrôle d'accès par rôle.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,478 @@
+{
+  "entities": {
+    "CompanySettings": {
+      "title": "CompanySettings",
+      "description": "Paramètres légaux, fiscaux et configuration caisse de la société Solutions d'Ameublement.",
+      "type": "object",
+      "properties": {
+        "companyName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "tagline": { "type": "string", "maxLength": 160 },
+        "address": { "type": "string", "maxLength": 240 },
+        "city": { "type": "string", "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 120 },
+        "website": { "type": "string", "maxLength": 120 },
+        "ice": { "type": "string", "maxLength": 40 },
+        "ifNumber": { "type": "string", "maxLength": 40 },
+        "rc": { "type": "string", "maxLength": 40 },
+        "tp": { "type": "string", "maxLength": 40 },
+        "cnss": { "type": "string", "maxLength": 40 },
+        "rib": { "type": "string", "maxLength": 60 },
+        "defaultTva": { "type": "number" },
+        "invoiceFooter": { "type": "string", "maxLength": 400 },
+        "caissePinEnabled": { "type": "boolean" },
+        "caissePinCode": { "type": "string", "maxLength": 12 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["companyName", "defaultTva", "caissePinEnabled", "updatedAt", "updatedBy"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil utilisateur et rôle d'accès ERP (RBAC).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["directeur", "commercial", "comptable", "caisse", "achats", "stock", "rh", "secretariat", "en_attente"] },
+        "active": { "type": "boolean" },
+        "posteDefaut": { "type": "string", "enum": ["caisse", "commercial", "achats", "stock", "comptabilite", "rh", "secretariat", "administration"] },
+        "telephone": { "type": "string", "maxLength": 40 },
+        "pinCode": { "type": "string", "maxLength": 8 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "active", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Article du catalogue ameublement et état du stock.",
+      "type": "object",
+      "properties": {
+        "sku": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "dimensions": { "type": "string", "maxLength": 80 },
+        "material": { "type": "string", "maxLength": 80 },
+        "color": { "type": "string", "maxLength": 60 },
+        "purchasePriceHT": { "type": "number" },
+        "salePriceHT": { "type": "number" },
+        "tvaRate": { "type": "number" },
+        "stock": { "type": "number" },
+        "minStock": { "type": "number" },
+        "supplier": { "type": "string", "maxLength": 100 },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sku", "name", "category", "purchasePriceHT", "salePriceHT", "tvaRate", "stock", "minStock", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Client": {
+      "title": "Client",
+      "description": "Fiche client particulier ou entreprise (B2B).",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["particulier", "societe"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "company": { "type": "string", "maxLength": 120 },
+        "ice": { "type": "string", "maxLength": 40 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 120 },
+        "city": { "type": "string", "maxLength": 80 },
+        "address": { "type": "string", "maxLength": 240 },
+        "creditLimit": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "name", "phone", "city", "creditLimit", "createdBy", "createdAt", "updatedAt"]
+    },
+    "CommercialDoc": {
+      "title": "CommercialDoc",
+      "description": "Document commercial : devis, bon de livraison, facture ou avoir.",
+      "type": "object",
+      "properties": {
+        "docType": { "type": "string", "enum": ["devis", "bc", "bl", "facture", "avoir"] },
+        "number": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "status": { "type": "string", "enum": ["brouillon", "envoye", "accepte", "livre", "payee", "partielle", "impayee", "annule"] },
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "clientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "clientIce": { "type": "string", "maxLength": 40 },
+        "clientPhone": { "type": "string", "maxLength": 40 },
+        "clientAddress": { "type": "string", "maxLength": 240 },
+        "date": { "type": "string", "maxLength": 20 },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "items": { "type": "array" },
+        "totalHT": { "type": "number" },
+        "totalTVA": { "type": "number" },
+        "totalTTC": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "paymentMethod": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "linkedDocId": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["docType", "number", "status", "clientId", "clientName", "date", "items", "totalHT", "totalTVA", "totalTTC", "paidAmount", "createdBy", "createdAt", "updatedAt"]
+    },
+    "PosSale": {
+      "title": "PosSale",
+      "description": "Ticket de vente enregistré au point de vente (Caisse).",
+      "type": "object",
+      "properties": {
+        "receiptNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "sessionId": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "maxLength": 30 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "clientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "items": { "type": "array" },
+        "subtotalHT": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "tvaAmount": { "type": "number" },
+        "totalTTC": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["especes", "carte", "cheque", "virement"] },
+        "amountReceived": { "type": "number" },
+        "changeDue": { "type": "number" },
+        "status": { "type": "string", "enum": ["validee", "annulee"] },
+        "cashierUid": { "type": "string", "maxLength": 128 },
+        "cashierName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["receiptNumber", "date", "clientName", "items", "subtotalHT", "discountAmount", "tvaAmount", "totalTTC", "paymentMethod", "amountReceived", "changeDue", "status", "cashierUid", "cashierName", "createdAt"]
+    },
+    "PosSession": {
+      "title": "PosSession",
+      "description": "Session d'ouverture et de clôture (Z) de caisse.",
+      "type": "object",
+      "properties": {
+        "openedBy": { "type": "string", "maxLength": 128 },
+        "openedByName": { "type": "string", "maxLength": 120 },
+        "openedAt": { "type": "string", "format": "date-time" },
+        "closedAt": { "type": "string", "format": "date-time" },
+        "openingFloat": { "type": "number" },
+        "expectedCash": { "type": "number" },
+        "countedCash": { "type": "number" },
+        "difference": { "type": "number" },
+        "totalSales": { "type": "number" },
+        "salesCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["ouverte", "cloturee"] },
+        "notes": { "type": "string", "maxLength": 300 }
+      },
+      "required": ["openedBy", "openedByName", "openedAt", "openingFloat", "expectedCash", "totalSales", "salesCount", "status"]
+    },
+    "AccountingEntry": {
+      "title": "AccountingEntry",
+      "description": "Écriture comptable PCGM (VE, AC, BQ, CA, OD).",
+      "type": "object",
+      "properties": {
+        "journal": { "type": "string", "enum": ["VE", "AC", "BQ", "CA", "OD"] },
+        "pieceNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "date": { "type": "string", "maxLength": 20 },
+        "accountCode": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "accountLabel": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "label": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "debit": { "type": "number" },
+        "credit": { "type": "number" },
+        "reference": { "type": "string", "maxLength": 60 },
+        "tvaAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["brouillon", "valide"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["journal", "pieceNumber", "date", "accountCode", "accountLabel", "label", "debit", "credit", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "BankAccount": {
+      "title": "BankAccount",
+      "description": "Compte bancaire ou caisse principale de trésorerie.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "bankName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "rib": { "type": "string", "maxLength": 60 },
+        "accountType": { "type": "string", "enum": ["banque", "caisse"] },
+        "balance": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 10 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "bankName", "accountType", "balance", "currency", "active", "createdAt", "updatedAt"]
+    },
+    "BankTransaction": {
+      "title": "BankTransaction",
+      "description": "Mouvement d'encaissement ou de décaissement bancaire/trésorerie.",
+      "type": "object",
+      "properties": {
+        "accountId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "date": { "type": "string", "maxLength": 20 },
+        "label": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "type": { "type": "string", "enum": ["entree", "sortie"] },
+        "amount": { "type": "number" },
+        "method": { "type": "string", "enum": ["virement", "cheque", "especes", "carte", "prelevement"] },
+        "reference": { "type": "string", "maxLength": 60 },
+        "reconciled": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["accountId", "date", "label", "type", "amount", "method", "reconciled", "createdBy", "createdAt"]
+    },
+    "PayrollEmployee": {
+      "title": "PayrollEmployee",
+      "description": "Fiche employé et calcul de paie (CNSS, AMO, IGR, Net).",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "cin": { "type": "string", "maxLength": 30 },
+        "cnssNumber": { "type": "string", "maxLength": 30 },
+        "jobTitle": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "department": { "type": "string", "maxLength": 80 },
+        "hireDate": { "type": "string", "maxLength": 20 },
+        "baseSalary": { "type": "number" },
+        "bonuses": { "type": "number" },
+        "cnssDeduction": { "type": "number" },
+        "amoDeduction": { "type": "number" },
+        "igrDeduction": { "type": "number" },
+        "netSalary": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["payee", "en_attente"] },
+        "lastPaidMonth": { "type": "string", "maxLength": 20 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fullName", "jobTitle", "baseSalary", "bonuses", "cnssDeduction", "amoDeduction", "igrDeduction", "netSalary", "paymentStatus", "active", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Journal d'audit immuable des actions importantes dans l'ERP.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorEmail": { "type": "string", "maxLength": 120 },
+        "action": { "type": "string", "maxLength": 120 },
+        "module": { "type": "string", "maxLength": 60 },
+        "details": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorName", "actorEmail", "action", "module", "details", "createdAt"]
+    },
+    "SeedStatus": {
+      "title": "SeedStatus",
+      "description": "Indicateur de chargement initial des données de démonstration.",
+      "type": "object",
+      "properties": {
+        "seeded": { "type": "boolean" },
+        "seededBy": { "type": "string", "maxLength": 128 },
+        "seededAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seeded", "seededBy", "seededAt"]
+    },
+    "Cheque": {
+      "title": "Cheque",
+      "description": "Suivi des chèques clients reçus et chèques fournisseurs émis.",
+      "type": "object",
+      "properties": {
+        "direction": { "type": "string", "enum": ["recu", "emis"] },
+        "chequeNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "bankName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "partyName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "issueDate": { "type": "string", "maxLength": 20 },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["en_portefeuille", "remis", "encaisse", "impaye", "annule"] },
+        "reference": { "type": "string", "maxLength": 60 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["direction", "chequeNumber", "bankName", "partyName", "issueDate", "dueDate", "amount", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Fiche fournisseur, coordonnées fiscales et suivi du solde dû.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "contactName": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ice": { "type": "string", "maxLength": 40 },
+        "rc": { "type": "string", "maxLength": 40 },
+        "ifNumber": { "type": "string", "maxLength": 40 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 120 },
+        "city": { "type": "string", "maxLength": 80 },
+        "address": { "type": "string", "maxLength": 240 },
+        "paymentTerms": { "type": "string", "maxLength": 80 },
+        "balanceDue": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "phone", "city", "balanceDue", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "HRLeave": {
+      "title": "HRLeave",
+      "description": "Demande de congé, maladie ou absence d'un employé.",
+      "type": "object",
+      "properties": {
+        "employeeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "employeeName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "type": { "type": "string", "enum": ["conge", "maladie", "absence", "autorisation"] },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "endDate": { "type": "string", "maxLength": 20 },
+        "days": { "type": "number" },
+        "status": { "type": "string", "enum": ["en_attente", "approuve", "refuse"] },
+        "reason": { "type": "string", "maxLength": 300 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["employeeId", "employeeName", "type", "startDate", "endDate", "days", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "OfficeTask": {
+      "title": "OfficeTask",
+      "description": "Tâche administrative, rendez-vous ou courrier géré par le secrétariat.",
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "enum": ["tache", "rdv", "courrier"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "contactName": { "type": "string", "maxLength": 120 },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "priority": { "type": "string", "enum": ["basse", "normale", "haute"] },
+        "status": { "type": "string", "enum": ["a_faire", "en_cours", "termine"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["kind", "title", "dueDate", "priority", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "RawMaterial": {
+      "title": "RawMaterial",
+      "description": "Matière première atelier (colle, bois, mousse, tissus, quincaillerie) et stock restant.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "reference": { "type": "string", "maxLength": 40 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "quantity": { "type": "number" },
+        "minStock": { "type": "number" },
+        "unitPriceHT": { "type": "number" },
+        "supplier": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "unit", "quantity", "minStock", "unitPriceHT", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "RawMaterialMovement": {
+      "title": "RawMaterialMovement",
+      "description": "Historique immuable des entrées et sorties de matières premières.",
+      "type": "object",
+      "properties": {
+        "materialId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "materialName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "type": { "type": "string", "enum": ["entree", "sortie"] },
+        "quantity": { "type": "number" },
+        "beforeQty": { "type": "number" },
+        "afterQty": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 240 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["materialId", "materialName", "unit", "type", "quantity", "beforeQty", "afterQty", "actorUid", "actorName", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/company_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/CompanySettings" },
+      "description": "Paramètres généraux de la société (document principal: main)."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profils utilisateurs et rôles RBAC (directeur, commercial, comptable, caisse, en_attente)."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Catalogue de meubles et suivi de stock."
+    },
+    "/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/Client" },
+      "description": "Base de données clients particuliers et entreprises."
+    },
+    "/commercial_docs/{docId}": {
+      "schema": { "$ref": "#/entities/CommercialDoc" },
+      "description": "Devis, bons de livraison, factures et avoirs."
+    },
+    "/pos_sales/{saleId}": {
+      "schema": { "$ref": "#/entities/PosSale" },
+      "description": "Ventes comptoir enregistrées via la Caisse POS."
+    },
+    "/pos_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/PosSession" },
+      "description": "Sessions d'ouverture et de clôture Z de la caisse."
+    },
+    "/accounting_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/AccountingEntry" },
+      "description": "Écritures comptables des journaux VE, AC, BQ, CA et OD."
+    },
+    "/bank_accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/BankAccount" },
+      "description": "Comptes bancaires et caisses de trésorerie."
+    },
+    "/bank_transactions/{txId}": {
+      "schema": { "$ref": "#/entities/BankTransaction" },
+      "description": "Mouvements de trésorerie et rapprochement bancaire."
+    },
+    "/payroll_employees/{employeeId}": {
+      "schema": { "$ref": "#/entities/PayrollEmployee" },
+      "description": "Employés, salaires et cotisations CNSS/AMO/IGR."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Historique immuable des opérations sensibles."
+    },
+    "/seed_status/{docId}": {
+      "schema": { "$ref": "#/entities/SeedStatus" },
+      "description": "État d'initialisation unique des données de démonstration."
+    },
+    "/cheques/{chequeId}": {
+      "schema": { "$ref": "#/entities/Cheque" },
+      "description": "Portefeuille et suivi d'échéances des chèques reçus et émis."
+    },
+    "/suppliers/{supplierId}": {
+      "schema": { "$ref": "#/entities/Supplier" },
+      "description": "Fournisseurs de matières premières, bois, tissus et mobilier."
+    },
+    "/hr_leaves/{leaveId}": {
+      "schema": { "$ref": "#/entities/HRLeave" },
+      "description": "Suivi des congés, absences et arrêts maladie des employés."
+    },
+    "/office_tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/OfficeTask" },
+      "description": "Courriers, rendez-vous et tâches du secrétariat."
+    },
+    "/raw_materials/{materialId}": {
+      "schema": { "$ref": "#/entities/RawMaterial" },
+      "description": "Stock des matières premières de l'atelier (colle, bois, mousse, tissus, visserie)."
+    },
+    "/raw_material_movements/{movementId}": {
+      "schema": { "$ref": "#/entities/RawMaterialMovement" },
+      "description": "Historique des entrées et sorties de matières premières."
+    }
+  }
+}
