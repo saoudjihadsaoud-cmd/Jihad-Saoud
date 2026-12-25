@@ -50,7 +50,12 @@ export function currentMonthISO(): string {
 }
 
 export function addDaysISO(baseDate: string, days: number): string {
-  const d = new Date(baseDate);
+  const d = baseDate ? new Date(baseDate) : new Date();
+  if (Number.isNaN(d.getTime())) {
+    const fallback = new Date();
+    fallback.setDate(fallback.getDate() + days);
+    return fallback.toISOString().slice(0, 10);
+  }
   d.setDate(d.getDate() + days);
   return d.toISOString().slice(0, 10);
 }

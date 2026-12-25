@@ -148,6 +148,7 @@ export const CommercialModule: React.FC<CommercialModuleProps> = ({
   const [editingDoc, setEditingDoc] = useState<CommercialDoc | null>(null);
   const [docForm, setDocForm] = useState<{
     docType: DocType;
+    number: string;
     status: DocStatus;
     clientId: string;
     date: string;
@@ -157,6 +158,7 @@ export const CommercialModule: React.FC<CommercialModuleProps> = ({
     items: LineItem[];
   }>({
     docType: 'devis',
+    number: '',
     status: 'envoye',
     clientId: '',
     date: todayISO(),
@@ -166,6 +168,18 @@ export const CommercialModule: React.FC<CommercialModuleProps> = ({
     items: [],
   });
   const [selectedProdToAdd, setSelectedProdToAdd] = useState('');
+  const [docError, setDocError] = useState<string | null>(null);
+  const [savingDoc, setSavingDoc] = useState(false);
+  const [quickClientOpen, setQuickClientOpen] = useState(false);
+  const [quickClientName, setQuickClientName] = useState('');
+  const [quickClientPhone, setQuickClientPhone] = useState('');
+  const [creatingQuickClient, setCreatingQuickClient] = useState(false);
+  const [quickClients, setQuickClients] = useState<Client[]>([]);
+
+  const allClients = useMemo(() => {
+    const seen = new Set(clients.map((c) => c.id));
+    return [...clients, ...quickClients.filter((qc) => !seen.has(qc.id))];
+  }, [clients, quickClients]);
 
   // Payment Modal
   const [payDoc, setPayDoc] = useState<CommercialDoc | null>(null);
@@ -479,10 +493,16 @@ export const CommercialModule: React.FC<CommercialModuleProps> = ({
 
   const openNewDoc = (docType: DocType) => {
     setEditingDoc(null);
+    setDocError(null);
+    setSavingDoc(false);
+    setQuickClientOpen(allClients.length === 0);
+    setQuickClientName('');
+    setQuickClientPhone('');
     setDocForm({
       docType,
+      number: generateDocNumber(docType, docCounts[docType]),
       status: defaultStatusForType(docType),
-      clientId: clients[0]?.id || '',
+      clientId: allClients[0]?.id || '',
       date: todayISO(),
       dueDate: addDaysISO(todayISO(), docType === 'facture' ? 30 : 15),
       paymentMethod: 'virement',
@@ -493,10 +513,68 @@ export const CommercialModule: React.FC<CommercialModuleProps> = ({
     setDocModalOpen(true);
   };
 
+  const handleQuickCreateClient = async () => {
+    const cleanName = clampStr(quickClientName, 120);
+    if (!cleanName) {
+      setDocError('Veuillez saisir le nom du client.');
+      return;
+    }
+    setCreatingQuickClient(true);
+    setDocError(null);
+    try {
+      const payload = {
+        type: 'particulier' as const,
+        name: cleanName,
+        company: '',
+        ice: '',
+        phone: clampStr(quickClientPhone, 40),
+        email: '',
+        city: 'Casablanca',
+        address: '',
+        creditLimit: 0,
+        notes: '',
+        createdBy: userProfile.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      const ref = await addDoc(collection(db, 'clients'), payload);
+      const created: Client = {
+        id: ref.id,
+        type: 'particulier',
+        name: payload.name,
+        company: '',
+        ice: '',
+        phone: payload.phone,
+        email: '',
+        city: payload.city,
+        address: '',
+        creditLimit: 0,
+        notes: '',
+        createdBy: userProfile.uid,
+      };
+      setQuickClients((prev) => [...prev, created]);
+      setDocForm((f) => ({ ...f, clientId: ref.id }));
+      setQuickClientOpen(false);
+      setQuickClientName('');
+      setQuickClientPhone('');
+      await logAudit('Création client', 'commercial', cleanName);
+      await onRefresh();
+    } catch (error) {
+      console.error('Quick client error:', error);
+      setDocError('Impossible de créer le client. Vérifiez vos droits d’accès et votre connexion.');
+    } finally {
+      setCreatingQuickClient(false);
+    }
+  };
+
   const openEditDoc = (d: CommercialDoc) => {
     setEditingDoc(d);
+    setDocError(null);
+    setSavingDoc(false);
+    setQuickClientOpen(false);
     setDocForm({
       docType: d.docType,
+      number: d.number,
       status: d.status,
       clientId: d.clientId,
       date: d.date,
@@ -573,65 +651,95 @@ export const CommercialModule: React.FC<CommercialModuleProps> = ({
 
   const saveCommercialDoc = async (e: React.FormEvent) => {
     e.preventDefault();
-    const client = clients.find((c) => c.id === docForm.clientId);
-    if (!client || docForm.items.length === 0) return;
+    setDocError(null);
+    const client = allClients.find((c) => c.id === docForm.clientId);
+    if (!client) {
+      setDocError('Veuillez sélectionner un client (ou cliquez sur « + Nouveau client »).');
+      return;
+    }
+    if (docForm.items.length === 0) {
+      setDocError('Veuillez ajouter au moins un article (« + Catalogue » ou « + Article libre »).');
+      return;
+    }
 
-    const cleanItems = docForm.items.map((it) => ({
-      productId: it.productId || '',
-      sku: clampStr(it.sku || 'ART', 40),
-      name: clampStr(it.name || 'Article', 140),
-      quantity: Math.max(1, Number(it.quantity) || 1),
-      unitPriceHT: Math.max(0, Number(it.unitPriceHT) || 0),
-      discountPct: Math.min(50, Math.max(0, Number(it.discountPct) || 0)),
-      tvaRate: Math.min(30, Math.max(0, Number(it.tvaRate) || 0)),
-      totalHT: round2(it.totalHT),
-    }));
+    const cleanItems = docForm.items.map((it) => {
+      const qty = Math.max(1, Number(it.quantity) || 1);
+      const unitPriceHT = Math.max(0, Number(it.unitPriceHT) || 0);
+      const discountPct = Math.min(50, Math.max(0, Number(it.discountPct) || 0));
+      const tvaRate = Math.min(30, Math.max(0, Number(it.tvaRate) || 0));
+      const totalHT = round2(qty * unitPriceHT * (1 - discountPct / 100));
+      return {
+        productId: it.productId || '',
+        sku: clampStr(it.sku || 'ART', 40) || 'ART',
+        name: clampStr(it.name || 'Article', 140) || 'Article',
+        quantity: qty,
+        unitPriceHT,
+        discountPct,
+        tvaRate,
+        totalHT,
+      };
+    });
 
+    const totalHT = round2(cleanItems.reduce((s, it) => s + it.totalHT, 0));
+    const totalTVA = round2(cleanItems.reduce((s, it) => s + it.totalHT * (it.tvaRate / 100), 0));
+    const totalTTC = round2(totalHT + totalTVA);
+    const safeDate = docForm.date && docForm.date.length >= 4 ? docForm.date : todayISO();
+    const safeClientName = clampStr(client.company || client.name || 'Client', 120) || 'Client';
+    const cleanNumber = clampStr(
+      docForm.number || generateDocNumber(docForm.docType, docCounts[docForm.docType]),
+      40
+    );
+    if (!cleanNumber) {
+      setDocError(`Veuillez saisir le numéro du ${DOC_TYPE_LABELS[docForm.docType].toLowerCase()}.`);
+      return;
+    }
+
+    setSavingDoc(true);
     try {
       if (editingDoc) {
         await updateDoc(doc(db, 'commercial_docs', editingDoc.id), {
+          number: cleanNumber,
           status: docForm.status,
           clientId: client.id,
-          clientName: clampStr(client.company || client.name, 120),
+          clientName: safeClientName,
           clientIce: clampStr(client.ice || '', 40),
-          clientPhone: clampStr(client.phone, 40),
+          clientPhone: clampStr(client.phone || '', 40),
           clientAddress: clampStr([client.address, client.city].filter(Boolean).join(', '), 240),
-          date: docForm.date,
-          dueDate: docForm.dueDate,
+          date: safeDate,
+          dueDate: docForm.dueDate || '',
           items: cleanItems,
-          totalHT: docTotals.totalHT,
-          totalTVA: docTotals.totalTVA,
-          totalTTC: docTotals.totalTTC,
+          totalHT,
+          totalTVA,
+          totalTTC,
           paymentMethod: docForm.paymentMethod,
-          notes: clampStr(docForm.notes, 500),
+          notes: clampStr(docForm.notes || '', 500),
           updatedAt: serverTimestamp(),
         });
         await logAudit(
           'Modification document commercial',
           'commercial',
-          `${editingDoc.number} · ${formatMAD(docTotals.totalTTC)}`
+          `${cleanNumber} · ${formatMAD(totalTTC)}`
         );
-        setNotice(`${editingDoc.number} mis à jour.`);
+        setNotice(`${cleanNumber} mis à jour.`);
       } else {
-        const number = generateDocNumber(docForm.docType, docCounts[docForm.docType]);
         await addDoc(collection(db, 'commercial_docs'), {
           docType: docForm.docType,
-          number,
+          number: cleanNumber,
           status: docForm.status,
           clientId: client.id,
-          clientName: clampStr(client.company || client.name, 120),
+          clientName: safeClientName,
           clientIce: clampStr(client.ice || '', 40),
-          clientPhone: clampStr(client.phone, 40),
+          clientPhone: clampStr(client.phone || '', 40),
           clientAddress: clampStr([client.address, client.city].filter(Boolean).join(', '), 240),
-          date: docForm.date,
-          dueDate: docForm.dueDate,
+          date: safeDate,
+          dueDate: docForm.dueDate || '',
           items: cleanItems,
-          totalHT: docTotals.totalHT,
-          totalTVA: docTotals.totalTVA,
-          totalTTC: docTotals.totalTTC,
-          paidAmount: docForm.docType === 'facture' && docForm.status === 'payee' ? docTotals.totalTTC : 0,
+          totalHT,
+          totalTVA,
+          totalTTC,
+          paidAmount: docForm.docType === 'facture' && docForm.status === 'payee' ? totalTTC : 0,
           paymentMethod: docForm.paymentMethod,
-          notes: clampStr(docForm.notes, 500),
+          notes: clampStr(docForm.notes || '', 500),
           linkedDocId: '',
           createdBy: userProfile.uid,
           createdAt: serverTimestamp(),
@@ -640,14 +748,22 @@ export const CommercialModule: React.FC<CommercialModuleProps> = ({
         await logAudit(
           'Création document commercial',
           'commercial',
-          `${number} · ${formatMAD(docTotals.totalTTC)}`
+          `${cleanNumber} · ${formatMAD(totalTTC)}`
         );
-        setNotice(`${DOC_TYPE_LABELS[docForm.docType]} ${number} créé avec succès.`);
+        setNotice(`${DOC_TYPE_LABELS[docForm.docType]} ${cleanNumber} créé avec succès.`);
       }
       setDocModalOpen(false);
       await onRefresh();
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, 'commercial_docs');
+      console.error('Commercial doc save error:', error);
+      const msg = error instanceof Error ? error.message : String(error);
+      setDocError(
+        msg.toLowerCase().includes('permission')
+          ? 'Accès refusé : votre rôle ne permet pas de créer ce document.'
+          : `Impossible d’enregistrer le document (${msg}).`
+      );
+    } finally {
+      setSavingDoc(false);
     }
   };
 
@@ -1572,7 +1688,7 @@ export const CommercialModule: React.FC<CommercialModuleProps> = ({
         size="xl"
       >
         <form onSubmit={saveCommercialDoc} className="space-y-4 text-xs">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-6">
             <label className="font-medium text-[#5E4D42]">
               Type
               <select
@@ -1580,9 +1696,14 @@ export const CommercialModule: React.FC<CommercialModuleProps> = ({
                 value={docForm.docType}
                 onChange={(e) => {
                   const nextType = e.target.value as DocType;
-                  setDocForm((f) => ({ ...f, docType: nextType, status: defaultStatusForType(nextType) }));
+                  setDocForm((f) => ({
+                    ...f,
+                    docType: nextType,
+                    number: generateDocNumber(nextType, docCounts[nextType]),
+                    status: defaultStatusForType(nextType),
+                  }));
                 }}
-                className="mt-1 w-full rounded-lg border border-[#E5DBD1] px-3 py-2 text-sm disabled:opacity-70"
+                className="mt-1 w-full rounded-lg border border-[#E5DBD1] bg-white px-3 py-2 text-sm disabled:opacity-70"
               >
                 <option value="devis">Devis</option>
                 <option value="bc">Bon de commande (BC)</option>
@@ -1591,22 +1712,43 @@ export const CommercialModule: React.FC<CommercialModuleProps> = ({
                 <option value="avoir">Avoir</option>
               </select>
             </label>
-            <label className="font-medium text-[#5E4D42] sm:col-span-2">
-              Client *
-              <select
+            <label className="font-medium text-[#5E4D42]">
+              N° {DOC_TYPE_LABELS[docForm.docType]} *
+              <input
                 required
+                value={docForm.number}
+                onChange={(e) => setDocForm((f) => ({ ...f, number: e.target.value.slice(0, 40) }))}
+                placeholder="Ex : FAC-2026-0001"
+                className="mt-1 w-full rounded-lg border border-[#E5DBD1] px-3 py-2 font-mono text-sm font-semibold text-[#24160F]"
+              />
+            </label>
+            <div className="font-medium text-[#5E4D42] sm:col-span-2">
+              <div className="flex items-center justify-between gap-2">
+                <span>Client *</span>
+                <button
+                  type="button"
+                  onClick={() => setQuickClientOpen((v) => !v)}
+                  className="text-[11px] font-semibold text-[#78492A] hover:underline"
+                >
+                  {quickClientOpen ? 'Fermer' : '+ Nouveau client'}
+                </button>
+              </div>
+              <select
                 value={docForm.clientId}
-                onChange={(e) => setDocForm((f) => ({ ...f, clientId: e.target.value }))}
-                className="mt-1 w-full rounded-lg border border-[#E5DBD1] px-3 py-2 text-sm"
+                onChange={(e) => {
+                  setDocError(null);
+                  setDocForm((f) => ({ ...f, clientId: e.target.value }));
+                }}
+                className="mt-1 w-full rounded-lg border border-[#E5DBD1] bg-white px-3 py-2 text-sm"
               >
                 <option value="">Sélectionner un client...</option>
-                {clients.map((c) => (
+                {allClients.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.company ? `${c.company} (${c.name})` : c.name}
                   </option>
                 ))}
               </select>
-            </label>
+            </div>
             <label className="font-medium text-[#5E4D42]">
               Date
               <input
@@ -1660,6 +1802,43 @@ export const CommercialModule: React.FC<CommercialModuleProps> = ({
             </label>
           </div>
 
+          {quickClientOpen && (
+            <div className="flex flex-col gap-2 rounded-xl border border-[#D8B296]/70 bg-[#FAF4EE] p-3 sm:flex-row sm:items-end">
+              <label className="flex-1 font-medium text-[#5E4D42]">
+                Nom du nouveau client / société
+                <input
+                  value={quickClientName}
+                  onChange={(e) => setQuickClientName(e.target.value)}
+                  placeholder="Ex : M. Karim Benali ou Sté Atlas"
+                  className="mt-1 w-full rounded-lg border border-[#E5DBD1] bg-white px-3 py-2 text-xs text-[#24160F]"
+                />
+              </label>
+              <label className="font-medium text-[#5E4D42] sm:w-40">
+                Téléphone
+                <input
+                  value={quickClientPhone}
+                  onChange={(e) => setQuickClientPhone(e.target.value)}
+                  placeholder="06..."
+                  className="mt-1 w-full rounded-lg border border-[#E5DBD1] bg-white px-3 py-2 text-xs font-mono text-[#24160F]"
+                />
+              </label>
+              <button
+                type="button"
+                disabled={creatingQuickClient || !quickClientName.trim()}
+                onClick={handleQuickCreateClient}
+                className="whitespace-nowrap rounded-lg bg-[#78492A] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#633A20] disabled:opacity-50"
+              >
+                {creatingQuickClient ? 'Création...' : 'Créer & choisir'}
+              </button>
+            </div>
+          )}
+
+          {docError && (
+            <div className="rounded-lg border border-[#9E2F2B]/30 bg-[#9E2F2B]/5 px-3.5 py-2.5 text-xs font-medium text-[#9E2F2B]">
+              {docError}
+            </div>
+          )}
+
           {/* Line picker */}
           <div className="flex flex-col gap-2 sm:flex-row">
             <select
@@ -1667,7 +1846,11 @@ export const CommercialModule: React.FC<CommercialModuleProps> = ({
               onChange={(e) => setSelectedProdToAdd(e.target.value)}
               className="flex-1 rounded-lg border border-[#E5DBD1] bg-[#F8F5F1] px-3 py-2 text-xs"
             >
-              <option value="">Choisir un article du catalogue...</option>
+              <option value="">
+                {products.length === 0
+                  ? 'Catalogue vide — utilisez « + Article libre »'
+                  : 'Choisir un article du catalogue...'}
+              </option>
               {products.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.sku} — {p.name} ({formatMAD(p.salePriceHT)} HT)
@@ -1677,15 +1860,22 @@ export const CommercialModule: React.FC<CommercialModuleProps> = ({
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={addLineItem}
-                className="whitespace-nowrap rounded-lg bg-[#2D1A11] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#3D2518]"
+                disabled={!selectedProdToAdd}
+                onClick={() => {
+                  setDocError(null);
+                  addLineItem();
+                }}
+                className="whitespace-nowrap rounded-lg bg-[#2D1A11] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#3D2518] disabled:opacity-40"
               >
                 + Catalogue
               </button>
               <button
                 type="button"
-                onClick={addCustomLine}
-                className="whitespace-nowrap rounded-lg border border-[#78492A]/35 px-3.5 py-2 text-xs font-medium text-[#78492A] hover:bg-[#F5EFE9]"
+                onClick={() => {
+                  setDocError(null);
+                  addCustomLine();
+                }}
+                className="whitespace-nowrap rounded-lg border border-[#78492A] bg-[#FAF4EE] px-3.5 py-2 text-xs font-semibold text-[#78492A] hover:bg-[#F2E7DC]"
               >
                 + Article libre
               </button>
@@ -1810,16 +2000,29 @@ export const CommercialModule: React.FC<CommercialModuleProps> = ({
             </div>
           </div>
 
+          {(!docForm.clientId || docForm.items.length === 0) && (
+            <p className="text-[11px] text-[#B4620A]">
+              Avant d’enregistrer :{' '}
+              {!docForm.clientId && 'sélectionnez ou créez un client'}
+              {!docForm.clientId && docForm.items.length === 0 && ' et '}
+              {docForm.items.length === 0 && 'ajoutez au moins une ligne (+ Catalogue ou + Article libre)'}.
+            </p>
+          )}
+
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setDocModalOpen(false)} className="rounded-lg border border-[#E5DBD1] px-4 py-2 text-xs font-medium text-[#5E4D42]">
               Annuler
             </button>
             <button
               type="submit"
-              disabled={!docForm.clientId || docForm.items.length === 0}
-              className="rounded-lg bg-[#78492A] px-5 py-2 text-xs font-medium text-white hover:bg-[#633A20] disabled:opacity-50"
+              disabled={savingDoc}
+              className="rounded-lg bg-[#78492A] px-5 py-2 text-xs font-semibold text-white hover:bg-[#633A20] disabled:opacity-50"
             >
-              {editingDoc ? 'Mettre à jour' : `Créer ${DOC_TYPE_LABELS[docForm.docType]}`}
+              {savingDoc
+                ? 'Enregistrement...'
+                : editingDoc
+                  ? 'Mettre à jour'
+                  : `Créer ${DOC_TYPE_LABELS[docForm.docType]}`}
             </button>
           </div>
         </form>
